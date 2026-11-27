@@ -55,6 +55,39 @@ These work without a change:
 - **The threaded tile cache.** It only waits when another thread is computing the tile it needs, which can't happen with one thread.
 - **`vips_sink_screen()`.** wasm-vips' own libvips patch already makes it run without a background thread, in every wasm-vips build.
 
+## One build with and without threads
+
+The build without threads is a second set of wasm files next to the release build. The combined build is a way to ship only one set: the release build, changed so it starts worker threads only on cross-origin isolated pages and runs libvips on the calling thread everywhere else.
+
+This works because every page can create shared WebAssembly memory. Only sending it to a worker needs isolation. From MDN's [`SharedArrayBuffer`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer) page: "the constructor on the global object is hidden, unless the two headers mentioned above are set [...] `WebAssembly.Memory` can still be used to get an instance." So the threaded wasm loads on any page, as long as it starts no workers.
+
+| Patch | Applies to | Change |
+|---|---|---|
+| `combined-wasm-vips.patch` | wasm-vips | Sets `PTHREAD_POOL_SIZE` to 0 on pages that are not isolated. In the web builds, makes `emscripten_has_threading_support()` return `crossOriginIsolated`. Makes `proxy_sync()` call the function directly on the main runtime thread. Applies the libvips patch below during the build. |
+| `libvips-combined.patch` | libvips | The thread pool, `vips_sink_disc()`, `vips_thread_isvips()` and `VIPS_MAX_THREADS` changes of [the libvips patch](#the-libvips-patch), checked at runtime with `emscripten_has_threading_support()` instead of at build time. |
+
+- **One check.** libvips, Emscripten's `pthread_create` and the worker pool all ask `emscripten_has_threading_support()`. Emscripten's version only checks that a global `SharedArrayBuffer` exists, and a page can define one without isolation, like the demo plugin's placeholder. A worker can receive the shared memory only when the page is cross-origin isolated ([HTML, StructuredSerializeInternal](https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal)), so the web builds check `crossOriginIsolated` instead. The Node build keeps Emscripten's check.
+- **No change to `vips_g_thread_new()`.** In a threaded build, `pthread_create` returns "try again" when it can't start a worker, and GLib turns that into an error instead of aborting.
+- **Everything else is the release build.** Emscripten, GLib, the codecs and the side modules are unchanged. On isolated pages it starts the same worker pool.
+
+onnxruntime-web ships the same way since 1.19.0: only a threaded wasm ([build docs](https://onnxruntime.ai/docs/build/web.html)), which starts no workers when `crossOriginIsolated` is false ([`lib/backend-wasm.ts`](https://unpkg.com/onnxruntime-web@1.31.1/lib/backend-wasm.ts)).
+
+### Results
+
+Sizes, from `wc -c src/<variant>/lib/*`:
+
+| File | Release build | Combined | Without threads |
+|---|--:|--:|--:|
+| `vips.wasm` | 5,134,628 | 5,135,189 | 5,090,401 |
+| `vips.js` | 84,234 | 84,392 | 73,783 |
+
+The combined build is 719 bytes larger than the release build. The side modules are the same files.
+
+- **wasm-vips unit tests:** 235 passed, 3 skipped, 0 failed in Node, and in Chromium, Firefox and WebKit with and without isolation (`results/wasm-vips-test-combined.json`).
+- **Output:** the benchmark records the SHA-256 of every image it saves. All 792 outputs of the combined build are byte-identical to the build without threads on pages without isolation, and to the release build on isolated pages.
+- **Speed:** within the noise of runs from different sessions. With one worker, the median change is +3.3% against the build without threads and +1.0% against the release build. Without isolation it was slower in all 5 runs in Chromium (+0.8% to +4.8%) and Firefox (+3.3% to +17.3%). Not rerun in one session yet, so this is not confirmed. Results in `results/browser-<browser>-combined*.json`, method in [Benchmarks](benchmarks.md#method).
+- **WordPress:** with the demo plugin and no isolation, every upload processed in the browser in Chromium, Firefox and WebKit started 1 worker, and all 594 sub-sizes made in the browser have the same file size as with the build without threads. The uploads that failed or went to the server are the 50 MP photo with AVIF output, as with the build without threads (`results/wordpress-combined.json`, see [AVIF output](wordpress-plugin.md#avif-output)).
+
 ## Where the parallelism goes
 
 Without threads, one wasm-vips instance processes one image on one thread. To use more cores, run several instances, each in its own Web Worker. Workers do not share memory, so they need no isolation.

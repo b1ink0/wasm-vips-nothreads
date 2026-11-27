@@ -23,12 +23,12 @@ Generated and ignored: `src/` (pinned clones), `work/` (trees for making patches
 | Command | What it does |
 |---|---|
 | `npm run setup` | Downloads and verifies the archives, clones the pinned sources into `src/` and applies the patches. |
-| `npm run build [baseline\|nothreads]` | Builds wasm-vips in Docker. Takes a long time on the first run. |
-| `npm run bench` | Every Node and browser benchmark behind the tables in `docs/benchmarks.md`. |
-| `npm run wordpress` | Builds the plugin worker and starts WordPress at http://localhost:8889. |
-| `npm run wordpress:test` | Uploads four test images 3 times each in Chromium, Firefox and WebKit with each plugin setup and output format, and records time, memory and workers. |
+| `npm run build [baseline\|nothreads\|combined]` | Builds wasm-vips in Docker. Takes a long time on the first run. With no variant, builds baseline and nothreads. |
+| `npm run bench [node\|browser\|combined]` | Every Node and browser benchmark behind the tables in `docs/benchmarks.md`. `combined` runs only the browser benchmarks of the combined build. |
+| `npm run wordpress [-- --variant nothreads\|combined]` | Builds the plugin worker with the given build (default nothreads) and starts WordPress at http://localhost:8889. |
+| `npm run wordpress:test` | Uploads four test images 3 times each in Chromium, Firefox and WebKit with each plugin setup and output format, and records time, memory and workers. `--setups wasm-vips-nothreads-demo-isolated` keeps core's `Document-Isolation-Policy`, and `--label <name>` writes `results/wordpress-<name>.json`. |
 | `npm run gutenberg:test` | Clones Gutenberg into `src/gutenberg-e2e` and runs its media e2e tests in Chromium, Firefox and WebKit, once with the release build and once with the build without threads. Takes about an hour. |
-| `npm run wasm-vips:test` | Runs the unit tests of wasm-vips (`test/unit`) with the build without threads in Node, then in Chromium, Firefox and WebKit through `test/unit/index.html` without isolation, and writes `results/wasm-vips-test.json`. |
+| `npm run wasm-vips:test` | Runs the unit tests of wasm-vips (`test/unit`) with the build without threads in Node, then in Chromium, Firefox and WebKit through `test/unit/index.html` without isolation, and writes `results/wasm-vips-test.json`. `npm run wasm-vips:test combined` runs the combined build, also with isolation, and writes `results/wasm-vips-test-combined.json`. |
 | `npm run plugin:assets` | Renders the icon SVG in `.wordpress-org/` to the PNG sizes WordPress.org uses. |
 | `npm run plugin:zip` | Checks that the plugin versions match, copies the plugin to `build/wasm-vips-nothreads-demo/` and zips it as `build/wasm-vips-nothreads-demo-<version>.zip`, with its SHA-256 in `build/wasm-vips-nothreads-demo-<version>.zip.sha256`. |
 | `npm run tsc` | TypeScript check of `scripts/`. |

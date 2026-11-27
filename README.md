@@ -48,9 +48,20 @@ Where an image uploaded in the block editor is processed: ‚úÖ in the browser, ‚ù
 - The build without threads was tested in WordPress through the demo plugin below: in Chromium, Firefox and WebKit on macOS, in Chrome, Samsung Internet and Firefox on an Android phone, and in Safari on an iPhone. See [WordPress plugin](docs/wordpress-plugin.md).
 - [Client Side Media Everywhere](https://wordpress.org/plugins/client-side-media-everywhere/) makes the release build work in Firefox and Safari by sending COOP and COEP headers, on the iPhone too. On the Android phone, Firefox 160 received those headers but did not isolate the page, so the upload went to the server. See [Android phone](docs/wordpress-plugin.md#android-phone).
 
+## One build with and without threads
+
+Shipping both builds doubles the wasm files. The combined build is the release build changed to start worker threads only on cross-origin isolated pages, and to run libvips on the calling thread everywhere else. It is 719 bytes larger than the release build.
+
+- The wasm-vips unit tests pass in Node, and in Chromium, Firefox and WebKit with and without isolation.
+- Every image it saved in the benchmark is byte-identical to the build without threads on pages without isolation, and to the release build on isolated pages.
+- In WordPress without isolation, it ran in Chromium, Firefox and WebKit with 1 worker per upload.
+
+See [One build with and without threads](docs/how-it-works.md#one-build-with-and-without-threads).
+
 ## What it could mean for WordPress
 
 - Core could load a build without threads when the page is not cross-origin isolated, and keep the release build where it is.
+- Or core could replace the release build with the combined build, so one set of files covers both.
 - `@wordpress/upload-media` would then check whether the loaded build needs `SharedArrayBuffer`, instead of always requiring it.
 - Using more cores without threads means more workers, each with its own wasm-vips heap of 256 MiB or more. See [Where the parallelism goes](docs/how-it-works.md#where-the-parallelism-goes).
 
@@ -68,7 +79,7 @@ Needs Node.js 22.22.2 or 24.15 and later, Docker for the wasm-vips build and the
 ```sh
 npm install
 npm run setup           # download, verify and clone the pinned sources, apply the patches
-npm run build           # build both wasm-vips variants in Docker (the first build takes a while)
+npm run build           # build both wasm-vips variants in Docker (the first build takes a while), or: npm run build combined
 npm run bench           # every Node and browser benchmark, written to results/
 npm run wordpress       # build the plugin worker, start WordPress at http://localhost:8889 (admin, password)
 npm run wordpress:test  # upload images in Chromium, Firefox and WebKit with each plugin setup
@@ -84,7 +95,7 @@ To test WordPress on a phone, expose it through an HTTPS tunnel, for example `cl
 
 | Document | Contents |
 |---|---|
-| [How it works](docs/how-it-works.md) | Why the release build needs isolation, each patch, and where the parallelism goes. |
+| [How it works](docs/how-it-works.md) | Why the release build needs isolation, each patch, the combined build, and where the parallelism goes. |
 | [Benchmarks](docs/benchmarks.md) | Method, setups and every result table. |
 | [WordPress plugin](docs/wordpress-plugin.md) | What the plugin changes, the test setup and its results. |
 | [Gutenberg e2e tests](docs/gutenberg-e2e.md) | The media e2e tests of Gutenberg with both builds, the tests added and every failure. |
